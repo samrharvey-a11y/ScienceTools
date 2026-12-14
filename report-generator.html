@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Student Mock Report Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{
+    --ink:#1B2A45; --paper:#F6F3EC; --slate:#5C6B7A; --card:#FFFEFC;
+    --gold:#B98A2E; --line:#DCD5C6; --line-soft:#EAE4D6;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:'IBM Plex Sans',sans-serif;}
+  .wrap{max-width:920px;margin:0 auto;padding:26px 24px 60px;}
+
+  h1.page-title{font-family:'Source Serif 4',serif;font-size:22px;margin:0 0 4px;}
+  .page-sub{color:var(--slate);font-size:13px;margin-bottom:18px;}
+
+  .control-panel{background:var(--card);border:1px solid var(--line);border-radius:3px;padding:16px 20px;margin-bottom:20px;}
+  .row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;}
+  .row:last-child{margin-bottom:0;}
+  .lab{font-family:'IBM Plex Mono',monospace;font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--slate);min-width:110px;}
+  .btn{font-family:'IBM Plex Mono',monospace;font-size:11.5px;padding:8px 14px;border-radius:3px;cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:var(--paper);}
+  .btn.secondary{background:var(--paper);color:var(--ink);}
+  .btn:disabled{opacity:.4;cursor:not-allowed;}
+  select, input[type=text]{font-family:'IBM Plex Sans',sans-serif;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:3px;background:#fff;color:var(--ink);}
+  input[type=text]{flex:1;min-width:160px;}
+  #uploadStatus{font-size:12px;font-family:'IBM Plex Mono',monospace;}
+  #uploadStatus.ok{color:#3F7A5C;} #uploadStatus.err{color:#B24C3A;}
+  .toggle-lab{display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer;}
+  #progressWrap{font-size:12px;color:var(--slate);font-family:'IBM Plex Mono',monospace;}
+  .note{font-size:11px;color:var(--slate);}
+
+  /* ===== A4 SHEET ===== */
+  .sheet-shell{display:flex;justify-content:center;}
+  .sheet{width:794px;height:1123px;background:#FFFEFC;border:1px solid var(--line);overflow:hidden;position:relative;font-family:'IBM Plex Sans',sans-serif;color:#1B2A45;display:flex;flex-direction:column;}
+  .band{background:#1B2A45;color:#F6F3EC;padding:16px 30px;display:flex;justify-content:space-between;align-items:flex-end;flex:0 0 auto;}
+  .band .eyebrow{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#B98A2E;margin-bottom:5px;}
+  .band h2{font-family:'Source Serif 4',serif;font-size:22px;margin:0;font-weight:600;}
+  .band .meta{font-family:'IBM Plex Mono',monospace;font-size:10.5px;text-align:right;line-height:1.6;color:#C9D0DB;}
+
+  .body-pad{padding:16px 30px 14px;flex:1;display:flex;flex-direction:column;min-height:0;}
+
+  .headline{display:flex;gap:10px;margin-bottom:14px;flex:0 0 auto;}
+  .hcard{flex:1;border:1px solid #DCD5C6;border-radius:3px;padding:9px 8px;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;}
+  .hcard .lab2{font-family:'IBM Plex Mono',monospace;font-size:8.5px;text-transform:uppercase;letter-spacing:.05em;color:#5C6B7A;}
+  .hcard .val{font-family:'Source Serif 4',serif;font-size:20px;font-weight:600;margin-top:3px;}
+  .hcard.accent{background:#1B2A45;color:#F6F3EC;}
+  .hcard.accent .lab2{color:#B9C2D0;}
+
+  h3.section{font-family:'Source Serif 4',serif;font-size:14px;font-weight:600;margin:0 0 2px;border-bottom:1px solid #1B2A45;padding-bottom:5px;}
+  .sec-hint{font-size:9.5px;color:#5C6B7A;margin:4px 0 8px;}
+
+  .bullet-block{flex:0 0 auto;margin-bottom:12px;}
+  .bullet-axis{display:grid;grid-template-columns:130px 1fr 60px;font-family:'IBM Plex Mono',monospace;font-size:9px;color:#5C6B7A;margin-bottom:4px;}
+  .bullet-axis .a-track{display:flex;justify-content:space-between;}
+  .bullet-row{display:grid;grid-template-columns:130px 1fr 60px;align-items:center;gap:8px;margin-bottom:6px;}
+  .bullet-label{font-size:11px;}
+  .bullet-track{position:relative;height:12px;background:#EAE4D6;border-radius:2px;}
+  .bullet-mid{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:#1B2A45;}
+  .bullet-fill{position:absolute;top:0;bottom:0;border-radius:2px;}
+  .bullet-val{font-family:'IBM Plex Mono',monospace;font-size:10px;text-align:right;}
+
+  .heat-block{flex:0 0 auto;margin-bottom:14px;}
+  table.mini-heat{width:100%;border-collapse:collapse;font-size:10px;table-layout:fixed;}
+  table.mini-heat th{font-family:'IBM Plex Mono',monospace;font-size:8px;color:#5C6B7A;text-transform:uppercase;padding:3px 4px;text-align:center;}
+  table.mini-heat th.rh{text-align:left;width:100px;}
+  table.mini-heat td{text-align:center;padding:2px;}
+  table.mini-heat td.rl{text-align:left;font-size:10px;padding:3px 5px 3px 0;width:100px;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;line-height:1.25;vertical-align:middle;}
+  .cell{height:22px;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:9px;border-radius:2px;line-height:1.1;box-sizing:border-box;}
+  .cell .bandlab{font-size:8px;letter-spacing:.02em;font-weight:500;}
+  .cell.cellblank{border:0.5px dashed #C9C2B0;background:transparent;}
+
+  .legend{font-size:9px;color:#5C6B7A;display:flex;gap:10px;margin-top:6px;flex-wrap:wrap;}
+  .legend span{display:inline-flex;align-items:center;gap:4px;}
+  .swatch{width:9px;height:9px;border-radius:2px;display:inline-block;}
+
+  .boxes-wrap{flex:1;display:flex;flex-direction:column;min-height:0;gap:12px;}
+  .sf-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1.4;min-height:0;}
+  .sf-card{border-radius:3px;padding:11px 13px;border:1px solid #DCD5C6;background:#FBF9F4;display:flex;flex-direction:column;min-height:0;}
+  .sf-title{font-family:'IBM Plex Mono',monospace;font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;color:#5C6B7A;flex:0 0 auto;}
+  .sf-card .fill-area{flex:1;}
+
+  .action{flex:1;min-height:0;border:1px dashed #B98A2E;border-radius:3px;padding:10px 14px;background:#F6EFDD;display:flex;flex-direction:column;}
+  .action b{font-family:'IBM Plex Mono',monospace;font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:6px;color:#8a6c1a;flex:0 0 auto;}
+  .action .fill-area{flex:1;overflow:hidden;}
+  .ns-sub{font-family:'IBM Plex Mono',monospace;font-size:8px;text-transform:uppercase;letter-spacing:.04em;color:#8a6c1a;margin-bottom:4px;}
+  .ns-pills{display:flex;flex-wrap:wrap;gap:4px;}
+  .priority-pill{display:inline-block;background:#fff;border:1px solid #D8C68F;border-radius:20px;padding:3px 9px;font-size:9.5px;color:#1B2A45;line-height:1.2;white-space:nowrap;}
+  .ns-empty{font-size:9.5px;color:#8a6c1a;font-style:italic;}
+
+  .foot{margin-top:10px;padding-top:8px;border-top:1px solid #DCD5C6;font-family:'IBM Plex Mono',monospace;font-size:8.5px;color:#5C6B7A;display:flex;justify-content:space-between;flex:0 0 auto;}
+
+  /* B&W print mode overrides */
+  .sheet.bw .band{background:#111;color:#fff;}
+  .sheet.bw .band .eyebrow{color:#ccc;}
+  .sheet.bw .hcard.accent{background:#111;color:#fff;}
+  .sheet.bw .action{background:#fff;border-color:#111;}
+  .sheet.bw .action b{color:#111;}
+  .sheet.bw .ns-sub, .sheet.bw .ns-empty{color:#111;}
+  .sheet.bw .priority-pill{border-color:#111;color:#111;}
+  .sheet.bw .sf-card{background:#fff;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="page-title">Student Mock Report Generator</h1>
+  <div class="page-sub">Upload the combined export → preview any student → generate one PDF per class, all in a single ZIP.</div>
+
+  <div class="control-panel">
+    <div class="row">
+      <span class="lab">Subject</span>
+      <select id="subjectSelect" onchange="onSubjectChange()"></select>
+      <span style="font-size:11px;color:var(--slate);">Each student gets one report per subject — switch subject and re-run export for each.</span>
+    </div>
+    <div class="row">
+      <span class="lab">Report title</span>
+      <input type="text" id="titleInput" value="Year 11 Science · Mock Report" oninput="renderSheet(document.getElementById('studentSelect').value)">
+      <span class="lab" style="min-width:auto;">Series</span>
+      <input type="text" id="seriesInput" value="Nov 2025 Mock, Paper 2" oninput="renderSheet(document.getElementById('studentSelect').value)">
+    </div>
+    <div class="row">
+      <span class="lab">2. Preview student</span>
+      <select id="studentSelect" onchange="renderSheet(document.getElementById('studentSelect').value)"></select>
+      <label class="toggle-lab"><input type="checkbox" id="bwToggle" onchange="applyBW()"> Black &amp; white print mode</label>
+    </div>
+    <div class="row">
+      <span class="lab">3. Export</span>
+      <button class="btn secondary" id="exportCurrentBtn" onclick="exportCurrentPDF()">Export current student as PDF</button>
+      <button class="btn" id="generateBtn" onclick="generateAllPDFs()">Generate all as PDF — one file per class (ZIP)</button>
+      <span id="progressWrap"></span>
+    </div>
+  </div>
+
+  <div class="sheet-shell">
+    <div class="sheet" id="sheet"><!-- populated by JS --></div>
+  </div>
+</div>
+
+<script>
+/* ============ COLUMN MAPPING ============ */
+const COLMAP = {
+  student: ['student name','student','name'], cls: ['class'],
+  target: ['target grade','target'], distance: ['distance from next grade','distance'],
+  grade: ['grade','actual grade','achieved grade','subject grade'],
+  combinedGrade: ['combined grade','combined science grade','overall combined grade'],
+  entry: ['entry type','entry','route'],
+  broad: ['broad question number','broad question','broad'], indiv: ['individual question number','individual question','question number'],
+  max: ['max score','max'], score: ['student score','score'],
+  command: ['command word','command'], topic: ['broad topic','topic'],
+  skill: ['summarised command word','summarised command','skill category','skill','command word summary','command category'],
+  knowledge: ['specific knowledge','knowledge','specific knowledge point'],
+  disadvantaged: ['disadvantaged','pp','pupil premium'],
+  subject: ['subject']
+};
+function norm(s){return (s||'').toString().trim().toLowerCase();}
+function findCol(headers, aliases){const normed=headers.map(norm); for(const a of aliases){const i=normed.indexOf(a); if(i>-1) return headers[i];} return null;}
+
+let ROWS = [];
+let hasGradeCol = false;
+let hasCombinedGradeCol = false;
+let hasSubjectCol = false;
+let selectedSubject = null;
+
+function parseRowsFromResults(results){
+  const headers = results.meta.fields;
+  const map = {}; Object.keys(COLMAP).forEach(k=> map[k]=findCol(headers, COLMAP[k]));
+  const required = ['student','cls','target','distance','topic','command','max','score'];
+  const missing = required.filter(k=>!map[k]);
+  if(missing.length) return {error: 'Missing column(s): '+missing.join(', ')};
+  const f = {
+    hasGrade: !!map.grade, hasCombinedGrade: !!map.combinedGrade,
+    hasSkill: !!map.skill, hasSubject: !!map.subject
+  };
+  const rows = results.data.filter(r=>r[map.student]).map(r=>({
+    student:r[map.student], cls:r[map.cls], target:String(r[map.target]).trim(), distance:(r[map.distance]==null || String(r[map.distance]).trim()==='') ? null : Number(r[map.distance]),
+    grade: f.hasGrade ? r[map.grade] : null,
+    combinedGrade: f.hasCombinedGrade ? r[map.combinedGrade] : null,
+    entry: map.entry ? r[map.entry] : null,
+    broad:map.broad?r[map.broad]:'', indiv:map.indiv?r[map.indiv]:'',
+    max:Number(r[map.max]), score:Number(r[map.score]), command:r[map.command],
+    skill: f.hasSkill ? r[map.skill] : r[map.command],
+    topic:r[map.topic],
+    subject: f.hasSubject ? r[map.subject] : null,
+    knowledge: map.knowledge? r[map.knowledge] : (map.indiv? r[map.indiv] : r[map.topic])
+  }));
+  return {rows, flags:f};
+}
+function loadCSVFile(file){
+  const status = document.getElementById('uploadStatus');
+  status.className=''; status.textContent = 'Parsing…';
+  Papa.parse(file, {
+    header:true, skipEmptyLines:true,
+    complete: function(results){
+      const parsed = parseRowsFromResults(results);
+      if(parsed.error){ status.className='err'; status.textContent=parsed.error; return; }
+      hasGradeCol = parsed.flags.hasGrade;
+      hasCombinedGradeCol = parsed.flags.hasCombinedGrade;
+      hasSubjectCol = parsed.flags.hasSubject;
+      ROWS = parsed.rows;
+      status.className='ok'; status.textContent = 'Loaded '+new Set(ROWS.map(r=>r.student)).size+' students'
+        +(hasGradeCol?'':' (no Grade column found — add one to show achieved grade)')
+        +(parsed.flags.hasSkill?'':' (no summarised command word column found — using raw command word instead)')
+        +(hasSubjectCol?'':' (no Subject column found — treating all rows as one paper)');
+      populateSubjectSelect();
+      populateStudentSelect();
+    },
+    error: function(){ status.className='err'; status.textContent='Could not parse file.'; }
+  });
+}
+
+const DEMO_SEED = 20231;
+/* ===== DEMO DATA — built from real AQA GCSE Combined Science: Trilogy Higher Paper 2 blueprints =====
+   Every question part below (number, marks, command word, topic) is taken from the published papers:
+     current mock  = AQA 8464 June 2023, Biology 2H / Chemistry 2H / Physics 2H (70 marks each)
+     previous mock = AQA 8464 June 2022, Biology 2H / Chemistry 2H / Physics 2H (70 marks each)
+   Question-form stems are normalised to the nearest AQA command word: tick-box ("Which…? Tick one box")
+   → Choose; "What is meant by…" → Define; short "What/Where/Which…" recall → Give or Name.
+   "Skill" is a summarised command word (Recall / Understand / Apply / Judge / Maths / Graphs),
+   assigned per question part from the command word and its assessment objective.
+   Students, classes, grades and scores are entirely fictional and generated from a fixed seed,
+   so every tool that uses this block shows the same 300 students. */
+function buildDemoDataset(seed){
+  // Seeded PRNG (mulberry32) so the demo is identical on every load and across tools.
+  let s = (seed>>>0) || 1;
+  function rand(){ s = (s + 0x6D2B79F5)>>>0; let t = s; t = Math.imul(t ^ (t>>>15), t | 1); t ^= t + Math.imul(t ^ (t>>>7), t | 61); return ((t ^ (t>>>14))>>>0) / 4294967296; }
+  function rnd(a,b){ return a + rand()*(b-a); }
+  function pick(arr){ return arr[Math.floor(rand()*arr.length)]; }
+  function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+  function weightedPick(pairs){ const total=pairs.reduce((a,[,w])=>a+w,0); const r=rand()*total; let acc=0; for(const [v,w] of pairs){ acc+=w; if(r<=acc) return v; } return pairs[pairs.length-1][0]; }
+
+  const T = {
+    RATE:'Rate and extent of chemical change', ORG:'Organic chemistry', ANA:'Chemical analysis', ATM:'Chemistry of the atmosphere', RES:'Using resources',
+    HOM:'Homeostasis and response', INH:'Inheritance, variation and evolution', ECO:'Ecology',
+    FOR:'Forces', WAV:'Waves', MAG:'Magnetism and electromagnetism'
+  };
+  // [part, marks, command word, skill, topic, specific knowledge, AO]
+  const PAPERS = {
+    current: {
+      label:'Paper 2',
+      Chemistry: [
+        ['1.1',1,'Balance','Apply',T.ORG,'Combustion of hydrocarbon fuels','AO2'],
+        ['1.2',2,'Compare','Understand',T.ORG,'Crude oil, hydrocarbons and alkanes','AO3'],
+        ['1.3',1,'Choose','Recall',T.ORG,'Combustion of hydrocarbon fuels','AO1'],
+        ['1.4',1,'Give','Recall',T.ATM,'Atmospheric pollutants from fuels','AO1'],
+        ['1.5',1,'Give','Apply',T.ATM,'Atmospheric pollutants from fuels','AO2'],
+        ['1.6',1,'Give','Recall',T.ATM,'Atmospheric pollutants from fuels','AO1'],
+        ['1.7',2,'Explain','Apply',T.ATM,'Atmospheric pollutants from fuels','AO2'],
+        ['1.8',3,'Explain','Understand',T.ATM,'Atmospheric pollutants from fuels','AO1'],
+        ['2.1',1,'Choose','Recall',T.ANA,'Chromatography and Rf values','AO1'],
+        ['2.2',1,'Explain','Understand',T.ANA,'Chromatography and Rf values','AO2'],
+        ['2.3',1,'Give','Apply',T.ANA,'Chromatography and Rf values','AO1'],
+        ['2.4',2,'Calculate','Maths',T.ANA,'Chromatography and Rf values','AO2'],
+        ['2.5',6,'Plan','Apply',T.ANA,'Chromatography (required practical)','AO1'],
+        ['3.1',2,'Give','Apply',T.ORG,'Crude oil, hydrocarbons and alkanes','AO2'],
+        ['3.2',4,'Describe','Recall',T.ORG,'Fractional distillation','AO1'],
+        ['3.3',2,'Explain','Understand',T.ORG,'Cracking and alkenes','AO1'],
+        ['3.4',2,'Describe','Recall',T.ANA,'Tests for common gases','AO1'],
+        ['3.5',1,'Choose','Apply',T.ORG,'Cracking and alkenes','AO2'],
+        ['4.1',1,'Describe','Judge',T.RES,'Potable water','AO3'],
+        ['4.2',2,'Calculate','Maths',T.RES,'Potable water','AO2'],
+        ['4.3',2,'Describe','Recall',T.ANA,'Purity and formulations','AO2'],
+        ['4.4',1,'Define','Recall',T.RATE,'Reversible reactions and equilibrium','AO1'],
+        ['4.5',1,'Choose','Apply',T.RATE,'Reversible reactions and equilibrium','AO3'],
+        ['4.6',2,'Describe','Recall',T.ANA,'Tests for common gases','AO1'],
+        ['4.7',2,'Explain','Understand',T.RES,'Potable water','AO2'],
+        ['5.1',1,'Give','Recall',T.ATM,'Greenhouse gases and climate change','AO1'],
+        ['5.2',4,'Explain','Understand',T.ATM,'Greenhouse gases and climate change','AO1'],
+        ['5.3',3,'Explain','Apply',T.ATM,'Evolution of the atmosphere','AO2'],
+        ['6.1',2,'Describe','Recall',T.ANA,'Tests for common gases','AO1'],
+        ['6.2',2,'Explain','Judge',T.RATE,'Measuring rate (required practical)','AO3'],
+        ['6.3',1,'Suggest','Judge',T.RATE,'Measuring rate (required practical)','AO3'],
+        ['6.4',3,'Complete','Graphs',T.RATE,'Measuring rate (required practical)','AO2'],
+        ['6.5',2,'Give','Graphs',T.RATE,'Catalysts','AO3'],
+        ['6.6',2,'Explain','Understand',T.RATE,'Collision theory and factors affecting rate','AO3'],
+        ['6.7',5,'Determine','Maths',T.RATE,'Calculating rate of reaction','AO2'],
+      ],
+      Biology: [
+        ['1.1',1,'Name','Recall',T.INH,'Meiosis and sexual reproduction','AO1'],
+        ['1.2',2,'Give','Recall',T.INH,'Meiosis and sexual reproduction','AO1'],
+        ['1.3',1,'Name','Apply',T.INH,'Genetic inheritance and Punnett squares','AO2'],
+        ['1.4',5,'Determine','Maths',T.INH,'Genetic inheritance and Punnett squares','AO2'],
+        ['1.5',2,'Give','Judge',T.INH,'Inherited disorders and embryo screening','AO3'],
+        ['2.1',1,'Choose','Judge',T.INH,'Evidence for evolution (fossils)','AO3'],
+        ['2.2',1,'Give','Recall',T.INH,'Evidence for evolution (fossils)','AO1'],
+        ['2.3',6,'Explain','Understand',T.INH,'Antibiotic resistance','AO1'],
+        ['3.1',4,'Describe','Recall',T.ECO,'Sampling with quadrats and transects','AO1'],
+        ['3.2',1,'Choose','Judge',T.ECO,'Sampling with quadrats and transects','AO3'],
+        ['3.3',1,'Choose','Recall',T.ECO,'Abiotic and biotic factors','AO1'],
+        ['3.4',6,'Explain','Apply',T.ECO,'Biodiversity and human impact','AO2'],
+        ['4.1',1,'Give','Apply',T.INH,'Classification of living organisms','AO2'],
+        ['4.2',1,'Give','Recall',T.INH,'Classification of living organisms','AO1'],
+        ['4.3',3,'Describe','Recall',T.INH,'Selective breeding','AO1'],
+        ['4.4',3,'Explain','Judge',T.INH,'Selective breeding','AO3'],
+        ['4.5',2,'Explain','Understand',T.INH,'Selective breeding','AO1'],
+        ['5.1',1,'Choose','Recall',T.HOM,'Treating infertility (IVF)','AO1'],
+        ['5.2',1,'Name','Recall',T.HOM,'Hormones in human reproduction','AO1'],
+        ['5.3',1,'Describe','Judge',T.HOM,'Treating infertility (IVF)','AO3'],
+        ['5.4',3,'Describe','Understand',T.HOM,'Hormones in human reproduction','AO1'],
+        ['5.5',2,'Calculate','Maths',T.HOM,'Treating infertility (IVF)','AO2'],
+        ['5.6',1,'Suggest','Apply',T.HOM,'Treating infertility (IVF)','AO3'],
+        ['5.7',2,'Give','Judge',T.HOM,'Treating infertility (IVF)','AO3'],
+        ['6.1',1,'Give','Recall',T.HOM,'Principles of homeostasis','AO1'],
+        ['6.2',2,'Explain','Understand',T.HOM,'Principles of homeostasis','AO1'],
+        ['6.3',2,'Calculate','Maths',T.HOM,'Principles of homeostasis','AO2'],
+        ['6.4',4,'Determine','Maths',T.HOM,'Principles of homeostasis','AO2'],
+        ['6.5',1,'Name','Recall',T.HOM,'The endocrine system','AO1'],
+        ['6.6',5,'Explain','Apply',T.HOM,'Negative feedback (adrenaline and thyroxine)','AO2'],
+        ['6.7',3,'Explain','Apply',T.HOM,'Negative feedback (adrenaline and thyroxine)','AO2'],
+      ],
+      Physics: [
+        ['1.1',2,'Name','Recall',T.WAV,'Electromagnetic waves and their uses','AO1'],
+        ['1.2',2,'Give','Recall',T.WAV,'Electromagnetic waves and their uses','AO1'],
+        ['1.3',1,'Name','Recall',T.WAV,'Electromagnetic waves and their uses','AO1'],
+        ['1.4',1,'Write','Recall',T.WAV,'Wave properties and the wave equation','AO1'],
+        ['1.5',3,'Calculate','Maths',T.WAV,'Wave properties and the wave equation','AO2'],
+        ['2.1',6,'Describe','Apply',T.FOR,"Newton's laws of motion",'AO1'],
+        ['2.2',1,'Choose','Recall',T.FOR,"Newton's laws of motion",'AO1'],
+        ['2.3',2,'Determine','Graphs',T.FOR,"Newton's laws of motion",'AO3'],
+        ['2.4',1,'Write','Recall',T.FOR,"Newton's laws of motion",'AO1'],
+        ['2.5',3,'Calculate','Maths',T.FOR,"Newton's laws of motion",'AO2'],
+        ['3.1',3,'Determine','Maths',T.WAV,'Wave properties and the wave equation','AO2'],
+        ['3.2',2,'Calculate','Maths',T.WAV,'Wave properties and the wave equation','AO2'],
+        ['3.3',1,'Choose','Judge',T.WAV,'Wave properties and the wave equation','AO3'],
+        ['3.4',2,'Describe','Recall',T.WAV,'Transverse and longitudinal waves','AO1'],
+        ['4.1',1,'Complete','Recall',T.FOR,"Newton's laws of motion",'AO1'],
+        ['4.2',1,'Choose','Apply',T.MAG,'Electromagnets and solenoids','AO2'],
+        ['4.3',2,'Explain','Understand',T.MAG,'Electromagnets and solenoids','AO1'],
+        ['4.4',2,'Describe','Judge',T.MAG,'Permanent and induced magnets','AO3'],
+        ['4.5',2,'Explain','Understand',T.MAG,'Magnetic fields','AO1'],
+        ['5.1',1,'Choose','Recall',T.FOR,'Forces and elasticity','AO1'],
+        ['5.2',3,'Calculate','Maths',T.FOR,'Forces and elasticity','AO2'],
+        ['5.3',2,'Describe','Recall',T.FOR,'Forces and elasticity','AO1'],
+        ['5.4',3,'Calculate','Maths',T.FOR,'Forces and elasticity','AO2'],
+        ['5.5',3,'Evaluate','Judge',T.FOR,'Forces and elasticity','AO3'],
+        ['6.1',4,'Calculate','Maths',T.FOR,'Describing motion (speed, velocity, acceleration)','AO2'],
+        ['6.2',2,'Describe','Understand',T.FOR,'Describing motion (speed, velocity, acceleration)','AO2'],
+        ['6.3',4,'Explain','Understand',T.FOR,'Describing motion (speed, velocity, acceleration)','AO3'],
+        ['7.1',3,'Determine','Graphs',T.FOR,'Distance–time and velocity–time graphs','AO2'],
+        ['7.2',5,'Determine','Maths',T.FOR,'Stopping distances','AO2'],
+        ['7.3',2,'Explain','Understand',T.FOR,'Stopping distances','AO1'],
+      ]
+    },
+    previous: {
+      label:'Paper 2',
+      Chemistry: [
+        ['1.1',4,'Give','Judge',T.ANA,'Chromatography (required practical)','AO3'],
+        ['1.2',2,'Give','Apply',T.ANA,'Chromatography and Rf values','AO3'],
+        ['1.3',1,'Choose','Apply',T.ANA,'Chromatography and Rf values','AO2'],
+        ['1.4',3,'Calculate','Maths',T.ANA,'Chromatography and Rf values','AO2'],
+        ['2.1',6,'Compare','Understand',T.RES,'Waste water treatment','AO1'],
+        ['2.2',1,'Choose','Recall',T.RES,'Potable water','AO1'],
+        ['2.3',3,'Calculate','Maths',T.RES,'Potable water','AO2'],
+        ['3.1',2,'Explain','Judge',T.RATE,'Measuring rate (required practical)','AO3'],
+        ['3.2',1,'Choose','Apply',T.RATE,'Measuring rate (required practical)','AO2'],
+        ['3.3',3,'Complete','Graphs',T.RATE,'Measuring rate (required practical)','AO2'],
+        ['3.4',4,'Calculate','Maths',T.RATE,'Calculating rate of reaction','AO2'],
+        ['3.5',2,'Explain','Understand',T.RATE,'Collision theory and factors affecting rate','AO2'],
+        ['4.1',1,'Name','Apply',T.ORG,'Crude oil, hydrocarbons and alkanes','AO2'],
+        ['4.2',1,'Define','Recall',T.ORG,'Crude oil, hydrocarbons and alkanes','AO1'],
+        ['4.3',2,'Complete','Apply',T.ORG,'Cracking and alkenes','AO2'],
+        ['4.4',2,'Explain','Understand',T.ORG,'Cracking and alkenes','AO1'],
+        ['4.5',6,'Evaluate','Judge',T.RES,'Life cycle assessment and recycling','AO3'],
+        ['5.1',4,'Explain','Understand',T.ATM,'Evolution of the atmosphere','AO1'],
+        ['5.2',4,'Describe','Recall',T.ATM,'Evolution of the atmosphere','AO1'],
+        ['5.3',1,'Suggest','Apply',T.ATM,'Atmospheric pollutants from fuels','AO2'],
+        ['5.4',3,'Describe','Recall',T.RES,'Extracting metals (phytomining and bioleaching)','AO1'],
+        ['5.5',4,'Calculate','Maths',T.RES,'Extracting metals (phytomining and bioleaching)','AO2'],
+        ['6.1',1,'Choose','Recall',T.RATE,'Catalysts','AO1'],
+        ['6.2',2,'Explain','Understand',T.RATE,'Catalysts','AO1'],
+        ['6.3',1,'Give','Recall',T.RATE,'Reversible reactions and equilibrium','AO1'],
+        ['6.4',2,'Describe','Recall',T.RATE,'Reversible reactions and equilibrium','AO1'],
+        ['6.5',2,'Explain','Apply',T.RATE,'Reversible reactions and equilibrium','AO2'],
+        ['6.6',2,'Explain','Apply',T.RATE,'Reversible reactions and equilibrium','AO2'],
+      ],
+      Biology: [
+        ['1.1',1,'Choose','Recall',T.ECO,'Cycling of materials','AO1'],
+        ['1.2',5,'Name','Recall',T.ECO,'Cycling of materials','AO1'],
+        ['1.3',3,'Calculate','Maths',T.ECO,'Cycling of materials','AO2'],
+        ['1.4',2,'Choose','Judge',T.ECO,'Biodiversity and human impact','AO3'],
+        ['1.5',4,'Explain','Understand',T.ECO,'Cycling of materials','AO1'],
+        ['1.6',1,'Choose','Apply',T.ECO,'Cycling of materials','AO2'],
+        ['2',6,'Explain','Understand',T.ECO,'Waste management and pollution','AO1'],
+        ['3.1',1,'Name','Apply',T.ECO,'Abiotic and biotic factors','AO2'],
+        ['3.2',6,'Describe','Recall',T.ECO,'Sampling with quadrats and transects','AO1'],
+        ['4.1',2,'Give','Apply',T.ECO,'Abiotic and biotic factors','AO2'],
+        ['4.2',4,'Complete','Graphs',T.ECO,'Abiotic and biotic factors','AO2'],
+        ['4.3',2,'Describe','Graphs',T.ECO,'Abiotic and biotic factors','AO2'],
+        ['4.4',4,'Evaluate','Judge',T.ECO,'Waste management and pollution','AO3'],
+        ['5.1',1,'Name','Apply',T.HOM,'Negative feedback (adrenaline and thyroxine)','AO2'],
+        ['5.2',1,'Name','Apply',T.HOM,'Hormonal control of blood glucose','AO2'],
+        ['5.3',6,'Explain','Understand',T.HOM,'Hormonal control of blood glucose','AO1'],
+        ['5.4',3,'Explain','Apply',T.HOM,'Hormones in human reproduction','AO2'],
+        ['5.5',4,'Describe','Recall',T.HOM,'Treating infertility (IVF)','AO1'],
+        ['5.6',3,'Describe','Understand',T.INH,'Meiosis and sexual reproduction','AO1'],
+        ['6.1',2,'Complete','Recall',T.INH,'Classification of living organisms','AO1'],
+        ['6.2',3,'Determine','Maths',T.ECO,'Global warming and ecosystems','AO2'],
+        ['6.3',2,'Suggest','Judge',T.ECO,'Global warming and ecosystems','AO3'],
+        ['6.4',4,'Evaluate','Judge',T.ECO,'Global warming and ecosystems','AO3'],
+      ],
+      Physics: [
+        ['1.1',2,'Choose','Recall',T.WAV,'Transverse and longitudinal waves','AO1'],
+        ['1.2',4,'Calculate','Maths',T.WAV,'Wave properties and the wave equation','AO2'],
+        ['1.3',1,'Write','Recall',T.WAV,'Wave properties and the wave equation','AO1'],
+        ['1.4',4,'Determine','Maths',T.WAV,'Wave properties and the wave equation','AO2'],
+        ['2.1',1,'Write','Recall',T.FOR,'Work done and energy transfer','AO1'],
+        ['2.2',3,'Calculate','Maths',T.FOR,'Work done and energy transfer','AO2'],
+        ['2.3',1,'Choose','Recall',T.FOR,'Describing motion (speed, velocity, acceleration)','AO1'],
+        ['2.4',3,'Calculate','Maths',T.FOR,'Describing motion (speed, velocity, acceleration)','AO2'],
+        ['2.5',4,'Explain','Judge',T.FOR,'Distance–time and velocity–time graphs','AO3'],
+        ['3.1',4,'Calculate','Maths',T.FOR,'Momentum','AO2'],
+        ['3.2',4,'Explain','Understand',T.FOR,'Momentum','AO1'],
+        ['4.1',2,'Explain','Understand',T.MAG,"The motor effect (Fleming's left-hand rule)",'AO1'],
+        ['4.2',3,'Explain','Understand',T.MAG,"The motor effect (Fleming's left-hand rule)",'AO1'],
+        ['4.3',2,'Explain','Recall',T.MAG,"The motor effect (Fleming's left-hand rule)",'AO1'],
+        ['5.1',4,'Explain','Judge',T.WAV,'Electromagnetic waves and their uses','AO3'],
+        ['5.2',2,'Complete','Maths',T.WAV,'Electromagnetic waves and their uses','AO3'],
+        ['5.3',1,'Give','Graphs',T.WAV,'Electromagnetic waves and their uses','AO3'],
+        ['5.4',4,'Explain','Judge',T.WAV,'Electromagnetic waves and their uses','AO3'],
+        ['6.1',3,'Determine','Graphs',T.FOR,'Distance–time and velocity–time graphs','AO2'],
+        ['6.2',3,'Determine','Graphs',T.FOR,'Stopping distances','AO2'],
+        ['6.3',3,'Explain','Judge',T.FOR,"Newton's laws of motion",'AO3'],
+        ['7.1',2,'Draw','Apply',T.FOR,'Scalars, vectors and resultant forces','AO1'],
+        ['7.2',6,'Calculate','Maths',T.FOR,'Describing motion (speed, velocity, acceleration)','AO2'],
+        ['7.3',4,'Evaluate','Judge',T.FOR,'Describing motion (speed, velocity, acceleration)','AO1'],
+      ]
+    }
+  };
+
+  // Item demand: AQA papers get harder through the paper and through each question, AO3 and
+  // extended-response parts are hardest, and the skills students find hardest cost a little more.
+  const SKILL_PENALTY = {Recall:0, Understand:0.05, Apply:0.07, Graphs:0.05, Maths:0.09, Judge:0.12};
+  function buildQuestions(paperKey){
+    const paper = PAPERS[paperKey]; const qs = [];
+    ['Chemistry','Biology','Physics'].forEach(subject=>{
+      const items = paper[subject];
+      items.forEach((it, idx)=>{
+        const [indiv, max, command, skill, topic, knowledge, ao] = it;
+        const broad = Number(String(indiv).split('.')[0]);
+        const through = idx/(items.length-1);                       // 0 at the start of the paper → 1 at the end
+        let difficulty = 0.32 + through*0.30 + rnd(-0.08,0.08);
+        if(ao==='AO3') difficulty += 0.05;
+        if(max>=5) difficulty += 0.06;                              // extended response / multi-step calculation
+        qs.push({subject, paper:paper.label, broad, indiv, max, command, skill, topic, knowledge, ao, difficulty:clamp(difficulty,0.2,0.85)});
+      });
+    });
+    return qs;
+  }
+  const QUESTIONS = buildQuestions('current');
+  const QUESTIONS_PREV = buildQuestions('previous');
+
+  const CLASSES = Array.from({length:10}, (_,i)=>`11Sci${i+1}`);
+  const FIRST = ['Amelia','Noah','Isla','Leo','Freya','Oscar','Ruby','Jacob','Ella','Harry','Sophie','Charlie','Ivy','George','Mia','Jack','Grace','Alfie','Lily','Theo','Poppy','Arthur','Evie','Oliver','Daisy','Freddie','Rosie','Archie','Willow','Reuben'];
+  const LAST = ['Adebayo','Kowalski','Murphy','Chen','Osei','Walsh','Patel','Novak','Ryan','Hussain','Byrne','Kaur','Doyle','Nwosu','Lynch','Nowak','Ahmed','Fitzgerald','Okafor','Baptiste','Singh','Romano','Mensah',"O'Brien",'Kowalczyk'];
+  // Unique names only — a repeated name would merge two students' rows into one.
+  const namePool = [];
+  FIRST.forEach(f=>LAST.forEach(l=>namePool.push(`${f} ${l}`)));
+  for(let i=namePool.length-1;i>0;i--){ const j=Math.floor(rand()*(i+1)); [namePool[i],namePool[j]]=[namePool[j],namePool[i]]; }
+
+  // ~National GCSE grade distribution, all subjects, used as a stand-in for the roll.
+  const GRADE_DIST = [['9',5.1],['8',7.2],['7',9.5],['6',13.0],['5',16.0],['4',16.3],['3',16.6],['2',9.0],['1',5.5],['U',1.8]];
+  const GRADE_PCT_ANCHOR = {'9':72,'8':60,'7':50,'6':41,'5':31,'4':23,'3':15,'2':10,'1':6,'U':2};
+  const TARGET_DELTA = [[3,0.05],[2,0.13],[1,0.24],[0,0.20],[-1,0.18],[-2,0.12],[-3,0.06],[-4,0.02]];
+  function gradeFromPct(p){ for(const g of ['9','8','7','6','5','4','3','2','1']){ if(p >= GRADE_PCT_ANCHOR[g]) return g; } return 'U'; }
+  function toDoubleGrade(g){ if(g==='U') return 'U'; const n=Number(g), lower=Math.max(1,n-1); return rand()<0.5 ? `${n}-${n}` : `${n}-${lower}`; }
+  // Classes are ability sets: 11Sci1 = top set … 11Sci10 = bottom set.
+  const classAbilityShift = {}; CLASSES.forEach((cls,i)=>{ classAbilityShift[cls] = ((CLASSES.length-1)/2 - i)*0.04; });
+
+  const STUDENTS = []; let nameIdx = 0;
+  CLASSES.forEach(cls=>{
+    const classSize = 30;
+    const separateSlots = new Set(); while(separateSlots.size<3) separateSlots.add(Math.floor(rand()*classSize));
+    for(let i=0;i<classSize;i++){
+      const rolledGrade = weightedPick(GRADE_DIST);
+      // Only a rolled U can land below grade 1 — otherwise the bottom set's shift turns grade 1–2 rolls into
+      // U grades and the cohort ends up with far more U's than a real year group (~2%).
+      const floor = rolledGrade==='U' ? 0.02 : 0.065;
+      let ability = clamp(GRADE_PCT_ANCHOR[rolledGrade]/100 + rnd(-0.06,0.06) + classAbilityShift[cls], 0.02, 0.97);
+      if(ability < floor) ability = floor + rnd(0, 0.07);   // spread across grades 1–2 rather than piling up on the floor
+      const gradeNum = (g=>g==='U'?0:Number(g))(gradeFromPct(ability*100));
+      const target = clamp(gradeNum + weightedPick(TARGET_DELTA), 3, 9);
+      const entry = separateSlots.has(i) ? 'Separate Science' : 'Combined Science';
+      // Personal skill profile — some students are stronger at maths, some at extended writing.
+      const skillWobble = {}; ['Recall','Understand','Apply','Judge','Maths','Graphs'].forEach(k=>skillWobble[k]=rnd(-0.08,0.08));
+      STUDENTS.push({
+        name: namePool[nameIdx++], cls, ability, floor, entry, skillWobble,
+        target: entry==='Combined Science' ? toDoubleGrade(String(target)) : String(target),
+        tierTarget: target,
+        disadvantaged: rand()<0.28, sen: rand()<0.15,
+        intervention: pick(['None','None','None','Form Time','Science Scholars','After-School']),
+        subjectWobble: {Chemistry:rnd(-0.07,0.07), Biology:rnd(-0.07,0.07), Physics:rnd(-0.07,0.07)}
+      });
+    }
+  });
+
+  function binomial(n,p){ let k=0; for(let i=0;i<n;i++) if(rand()<p) k++; return k; }
+  function buildMock(questions, abilityShift){
+    const rows = [];
+    STUDENTS.forEach(s=>{
+      const subjectAbility = {}, subjectGrade = {}, subjectDistance = {};
+      ['Chemistry','Biology','Physics'].forEach(subj=>{
+        subjectAbility[subj] = clamp(s.ability + s.subjectWobble[subj] + abilityShift(), s.floor, 0.97);
+        subjectGrade[subj] = gradeFromPct(subjectAbility[subj]*100);
+        subjectDistance[subj] = subjectGrade[subj]==='9' ? null : Math.round(rnd(1,14));
+      });
+      let combinedGrade = null, combinedDistance = null;
+      if(s.entry==='Combined Science'){
+        const base = gradeFromPct((subjectAbility.Chemistry+subjectAbility.Biology+subjectAbility.Physics)/3*100);
+        combinedGrade = toDoubleGrade(base);
+        combinedDistance = base==='9' ? null : Math.round(rnd(1,14));
+      }
+      const tier = s.tierTarget>=5 ? 'Higher' : 'Foundation';
+      questions.forEach(q=>{
+        const p = clamp(subjectAbility[q.subject]*0.85 + (1-q.difficulty)*0.32 - SKILL_PENALTY[q.skill] + s.skillWobble[q.skill] + rnd(-0.08,0.08), 0.02, 0.98);
+        rows.push({
+          student:s.name, cls:s.cls, target:s.target, distance:subjectDistance[q.subject],
+          grade:subjectGrade[q.subject], combinedGrade, combinedDistance,
+          disadvantaged:s.disadvantaged, sen:s.sen, tier, entry:s.entry, subject:q.subject, paper:q.paper, intervention:s.intervention,
+          broad:q.broad, indiv:q.indiv, max:q.max, score:binomial(q.max,p),
+          command:q.command, skill:q.skill, topic:q.topic, knowledge:q.knowledge
+        });
+      });
+    });
+    return rows;
+  }
+  // The previous mock sits a little lower on average (mostly progress since, but some students slip back).
+  const previous = buildMock(QUESTIONS_PREV, ()=>-rnd(-0.05,0.15));
+  const current = buildMock(QUESTIONS, ()=>0);
+  return {current, previous, studentCount: STUDENTS.length};
+}
+
+function populateSubjectSelect(){
+  const sel = document.getElementById('subjectSelect');
+  if(!hasSubjectCol){
+    sel.innerHTML = '<option value="">All data (no Subject column)</option>';
+    selectedSubject = null;
+    return;
+  }
+  const PREFERRED_ORDER = ['Biology','Chemistry','Physics'];
+  const present = [...new Set(ROWS.map(r=>r.subject))].filter(Boolean);
+  const subjects = PREFERRED_ORDER.filter(s=>present.includes(s)).concat(present.filter(s=>!PREFERRED_ORDER.includes(s)));
+  sel.innerHTML = subjects.map(s=>`<option value="${s}">${s}</option>`).join('');
+  selectedSubject = subjects[0] || null;
+}
+function onSubjectChange(){
+  selectedSubject = document.getElementById('subjectSelect').value || null;
+  populateStudentSelect();
+}
+function populateStudentSelect(){
+  const sel = document.getElementById('studentSelect');
+  const pool = selectedSubject ? ROWS.filter(r=>r.subject===selectedSubject) : ROWS;
+  const names = [...new Set(pool.map(r=>r.student))].sort();
+  sel.innerHTML = names.map(n=>`<option value="${n}">${n}</option>`).join('');
+  if(names.length) renderSheet(names[0]);
+}
+
+/* ============ ANALYSIS ============ */
+// Expected standard per target grade — cells are judged against this, not a flat 50/70 line
+// and not against peers, so a topic can never look falsely "fine" just because a low-target cohort scored low overall.
+// Combined Science reports target grade as a double-grade pair too (e.g. "5-5"), same as achieved
+// grade. Same-grade pairs equal that grade; adjacent pairs equal the midpoint — "5-4" = 4.5.
+function gradeToNumber(g){
+  if(g==null || g==='') return NaN;
+  const s = String(g).trim().toUpperCase();
+  if(s==='U') return 0;
+  if(s.includes('-')){
+    const parts = s.split('-').map(p=>p.trim()==='U' ? 0 : Number(p.trim()));
+    if(parts.length===2 && !parts.some(isNaN)) return (parts[0]+parts[1])/2;
+  }
+  return Number(s);
+}
+const GRADE_STANDARD = {9:80, 8:70, 7:60, 6:50, 5:40, 4:30, 3:20};
+function bandForGrade(pct, target){
+  const std = GRADE_STANDARD[Math.round(gradeToNumber(target))] ?? 40;
+  if(pct >= std) return 'secure';
+  if(pct >= std-15) return 'developing';
+  return 'gap';
+}
+const BAND_LABEL = {gap:'Gap', developing:'Developing', secure:'Secure'};
+const BAND_COLOR = { gap:{bg:'#F5E7E2', fg:'#B24C3A'}, developing:{bg:'#F6EFDD', fg:'#8a6c1a'}, secure:{bg:'#E8F0EA', fg:'#3F7A5C'} };
+const BAND_COLOR_BW = { gap:{bg:'#3d3d3d', fg:'#ffffff'}, developing:{bg:'#c9c9c9', fg:'#111111'}, secure:{bg:'#ffffff', fg:'#111111'} };
+
+function pct(s,m){ return m? s/m*100 : 0; }
+
+function buildStudentModel(name){
+  const subjectRows = selectedSubject ? ROWS.filter(r=>r.subject===selectedSubject) : ROWS;
+  const rows = subjectRows.filter(r=>r.student===name);
+  const meta = rows[0];
+  const overall = pct(rows.reduce((a,r)=>a+r.score,0), rows.reduce((a,r)=>a+r.max,0));
+  // Peers are matched by target AND entry route — Combined and Separate Science are different
+  // specifications (Combined typically covers less depth per topic), not just different grading,
+  // so a Combined student's peers must be other Combined students, never Separate ones.
+  const peers = subjectRows.filter(r=>r.target===meta.target && (!meta.entry || r.entry===meta.entry));
+  const topics = [...new Set(rows.map(r=>r.topic))];
+  const topicGaps = topics.map(t=>{
+    const mine = rows.filter(r=>r.topic===t);
+    const myPct = pct(mine.reduce((a,r)=>a+r.score,0), mine.reduce((a,r)=>a+r.max,0));
+    const peerRows = peers.filter(r=>r.topic===t);
+    const peerPct = pct(peerRows.reduce((a,r)=>a+r.score,0), peerRows.reduce((a,r)=>a+r.max,0));
+    return {topic:t, myPct, peerPct, gap: myPct - peerPct};
+  }).sort((a,b)=>b.gap-a.gap);
+  const SKILL_ORDER = ['Recall','Understand','Apply','Judge','Maths','Graphs'];
+  const skillsPresent = [...new Set(rows.map(r=>r.skill))];
+  const skills = SKILL_ORDER.filter(s=>skillsPresent.includes(s)).concat(skillsPresent.filter(s=>!SKILL_ORDER.includes(s)));
+  const grid = topics.map(t=>({ topic:t, cells: skills.map(sk=>{
+    const cell = rows.filter(r=>r.topic===t && r.skill===sk);
+    if(!cell.length) return null;
+    return pct(cell.reduce((a,r)=>a+r.score,0), cell.reduce((a,r)=>a+r.max,0));
+  })}));
+
+  // Priority practice: topic × raw command word, ranked by actual marks dropped (not %) — this is
+  // what "practice this specific style of question on this topic" looks like, e.g. "Waves — Explain".
+  const tcAgg = {};
+  rows.forEach(r=>{
+    const key = r.topic+'|||'+r.command;
+    tcAgg[key] = tcAgg[key] || {topic:r.topic, command:r.command, dropped:0};
+    tcAgg[key].dropped += (r.max - r.score);
+  });
+  const priorityPractice = Object.values(tcAgg).filter(x=>x.dropped>0).sort((a,b)=>b.dropped-a.dropped).slice(0,5);
+
+  // Top specific knowledge areas to revise: same marks-dropped ranking, at knowledge-point granularity.
+  const kAgg = {};
+  rows.forEach(r=>{
+    if(!r.knowledge) return;
+    kAgg[r.knowledge] = kAgg[r.knowledge] || {knowledge:r.knowledge, dropped:0};
+    kAgg[r.knowledge].dropped += (r.max - r.score);
+  });
+  const topKnowledge = Object.values(kAgg).filter(x=>x.dropped>0).sort((a,b)=>b.dropped-a.dropped).slice(0,5);
+
+  const byAbsolute = topicGaps.slice().sort((a,b)=>b.myPct-a.myPct);
+  return { name, cls:meta.cls, target:meta.target, distance:meta.distance, grade:meta.grade, combinedGrade:meta.combinedGrade, entry:meta.entry, subject:selectedSubject, overall,
+    bestTopic: byAbsolute[0], worstTopic: byAbsolute[byAbsolute.length-1], topicGaps, skills, grid, priorityPractice, topKnowledge };
+}
+
+/* ============ RENDER ============ */
+function renderSheet(name, targetEl){
+  const m = buildStudentModel(name);
+  const el = targetEl || document.getElementById('sheet');
+  const title = document.getElementById('titleInput').value || 'Mock Report';
+  const series = document.getElementById('seriesInput').value || '';
+  const maxAbsGap = Math.max(...m.topicGaps.map(t=>Math.abs(t.gap)), 5);
+  const bw = el.classList.contains('bw');
+  const colorSet = bw ? BAND_COLOR_BW : BAND_COLOR;
+
+  let bulletsHTML = '';
+  m.topicGaps.forEach(t=>{
+    const pctOfHalf = Math.min(Math.abs(t.gap)/(maxAbsGap+2)*50, 50);
+    const left = t.gap<0 ? (50-pctOfHalf) : 50;
+    const color = t.gap>=0 ? colorSet.secure.fg : (t.gap<-8? colorSet.gap.fg : colorSet.developing.fg);
+    bulletsHTML += `<div class="bullet-row">
+      <div class="bullet-label">${t.topic}</div>
+      <div class="bullet-track"><div class="bullet-mid"></div><div class="bullet-fill" style="left:${left}%;width:${pctOfHalf}%;background:${color};"></div></div>
+      <div class="bullet-val" style="color:${color};">${t.gap>0?'+':''}${t.gap.toFixed(0)}</div>
+    </div>`;
+  });
+
+  let heatHTML = '<table class="mini-heat"><thead><tr><th class="rh"></th>'+m.skills.map(sk=>`<th>${sk}</th>`).join('')+'</tr></thead><tbody>';
+  m.grid.forEach(row=>{
+    heatHTML += `<tr><td class="rl">${row.topic}</td>`;
+    row.cells.forEach(v=>{
+      if(v===null){ heatHTML += '<td><div class="cell cellblank"></div></td>'; return; }
+      const b = bandForGrade(v, m.target);
+      heatHTML += `<td><div class="cell cellband" data-band="${b}"></div></td>`;
+    });
+    heatHTML += '</tr>';
+  });
+  heatHTML += '</tbody></table>';
+
+  const gradeCard = hasGradeCol
+    ? `<div class="hcard"><div class="lab2">Grade achieved</div><div class="val">${m.grade!=null && m.grade!==''? m.grade : '—'}</div></div>`
+    : '';
+
+  el.innerHTML = `
+    <div class="band">
+      <div><div class="eyebrow">${title}</div><h2>${m.name}</h2></div>
+      <div class="meta">${m.subject?m.subject+' · ':''}Class ${m.cls} · Target grade ${m.target}${m.entry==='Combined Science' && m.combinedGrade ? ` · Combined grade ${m.combinedGrade}` : ''}<br>${series}</div>
+    </div>
+    <div class="body-pad">
+      <div class="headline">
+        <div class="hcard accent"><div class="lab2">Overall %</div><div class="val">${m.overall.toFixed(0)}%</div></div>
+        ${gradeCard}
+        <div class="hcard"><div class="lab2">Marks from next grade</div><div class="val">${gradeToNumber(m.grade)>=9 ? 'N/A' : m.distance}</div></div>
+        <div class="hcard"><div class="lab2">Best topic</div><div class="val" style="font-size:12.5px;">${m.bestTopic.topic}<br><span style="font-size:10.5px;font-weight:400;color:#5C6B7A;">${m.bestTopic.myPct.toFixed(0)}%</span></div></div>
+        <div class="hcard"><div class="lab2">Biggest opportunity</div><div class="val" style="font-size:12.5px;">${m.worstTopic.topic}<br><span style="font-size:10.5px;font-weight:400;color:#5C6B7A;">${m.worstTopic.myPct.toFixed(0)}%</span></div></div>
+      </div>
+
+      <div class="bullet-block">
+        <h3 class="section">How this student compares to peers with the same target grade, by topic</h3>
+        <div class="sec-hint">Zero = the average performance of other Grade ${m.target}-target students on this topic. Right of centre is ahead of that peer average; left is behind.</div>
+        <div class="bullet-axis"><div></div><div class="a-track"><span>− behind peers</span><span>on par</span><span>ahead +</span></div><div></div></div>
+        <div>${bulletsHTML}</div>
+      </div>
+
+      <div class="heat-block">
+        <h3 class="section" style="font-size:12.5px;">Topic × skill snapshot</h3>
+        <div>${heatHTML}</div>
+        <div class="legend">
+          <span><span class="swatch swatch-gap"></span>Gap</span>
+          <span><span class="swatch swatch-dev"></span>Developing</span>
+          <span><span class="swatch swatch-sec"></span>Secure</span>
+          <span><span class="swatch" style="background:#fff;border:0.5px dashed #C9C2B0;"></span>Not tested this paper</span>
+        </div>
+        <div class="sec-hint" style="margin-top:2px;">Bands are set against the expected standard for this student's own target grade — not a flat pass mark, and not compared to classmates.</div>
+      </div>
+
+      <div class="boxes-wrap">
+        <div class="sf-grid">
+          <div class="sf-card"><div class="sf-title">Doing well</div><div class="fill-area"></div></div>
+          <div class="sf-card"><div class="sf-title">Take aways</div><div class="fill-area"></div></div>
+        </div>
+        <div class="action">
+          <b>Next steps</b>
+          <div class="fill-area">
+            <div class="ns-sub">Top 5 knowledge areas to revise</div>
+            <div class="ns-pills">${
+              m.topKnowledge.length
+                ? m.topKnowledge.map(k=>`<span class="priority-pill">${k.knowledge}</span>`).join('')
+                : '<span class="ns-empty">No marks dropped — nothing to flag.</span>'
+            }</div>
+            <div class="ns-sub" style="margin-top:14px;">Priority practice</div>
+            <div class="ns-pills">${
+              m.priorityPractice.length
+                ? m.priorityPractice.map(p=>`<span class="priority-pill">${p.topic} — ${p.command}</span>`).join('')
+                : '<span class="ns-empty">No marks dropped — nothing to flag.</span>'
+            }</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="foot"><span>Generated from mock scan data</span><span>To be completed by teacher / student at parents' evening</span></div>
+    </div>
+  `;
+  applyBandColors(el);
+}
+
+function applyBandColors(root){
+  const bw = root.classList.contains('bw');
+  const colorSet = bw ? BAND_COLOR_BW : BAND_COLOR;
+  const cellBg = b => bw ? colorSet[b].bg : colorSet[b].fg;
+  const cellFg = b => bw ? colorSet[b].fg : colorSet[b].bg;
+  root.querySelectorAll('.cellband').forEach(cellEl=>{
+    const b = cellEl.dataset.band;
+    cellEl.style.background = cellBg(b); cellEl.style.color = cellFg(b);
+    cellEl.setAttribute('aria-label', BAND_LABEL[b]);
+    cellEl.innerHTML = bw ? `<span class="bandlab">${BAND_LABEL[b]}</span>` : '';
+  });
+  root.querySelectorAll('.swatch-gap').forEach(s=>{s.style.background=cellBg('gap'); s.style.border='none';});
+  root.querySelectorAll('.swatch-dev').forEach(s=>{s.style.background=cellBg('developing'); s.style.border='none';});
+  root.querySelectorAll('.swatch-sec').forEach(s=>{s.style.background=cellBg('secure'); s.style.border='none';});
+}
+
+function applyBW(){
+  const bw = document.getElementById('bwToggle').checked;
+  const sheet = document.getElementById('sheet');
+  sheet.classList.toggle('bw', bw);
+  renderSheet(document.getElementById('studentSelect').value);
+}
+
+/* ============ BATCH PDF EXPORT — ONE FILE PER CLASS ============ */
+async function exportCurrentPDF(){
+  const name = document.getElementById('studentSelect').value;
+  if(!name){ alert('Upload a CSV or load demo data first.'); return; }
+  const btn = document.getElementById('exportCurrentBtn'); btn.disabled = true;
+  const progress = document.getElementById('progressWrap');
+  const bw = document.getElementById('bwToggle').checked;
+  progress.textContent = `Rendering ${name}…`;
+
+  const holder = document.createElement('div');
+  holder.style.position='fixed'; holder.style.left='-9999px'; holder.style.top='0';
+  const offSheet = document.createElement('div');
+  offSheet.className = 'sheet' + (bw?' bw':'');
+  holder.appendChild(offSheet);
+  document.body.appendChild(holder);
+
+  renderSheet(name, offSheet);
+  await new Promise(r=>setTimeout(r, 30));
+  const canvas = await html2canvas(offSheet, {scale:2, backgroundColor:'#FFFEFC'});
+  const imgData = canvas.toDataURL('image/jpeg', 0.92);
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({unit:'mm', format:'a4', orientation:'portrait'});
+  pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
+
+  const safeName = String(name).replace(/[^a-z0-9]+/gi,'_');
+  const subjSlug = selectedSubject ? selectedSubject.toLowerCase()+'_' : '';
+  pdf.save(`${subjSlug}${safeName}.pdf`);
+
+  document.body.removeChild(holder);
+  progress.textContent = `Done — ${name}'s report downloaded.`;
+  btn.disabled = false;
+}
+
+async function generateAllPDFs(){
+  if(!ROWS.length){ alert('Upload a CSV or load demo data first.'); return; }
+  const subjectRows = selectedSubject ? ROWS.filter(r=>r.subject===selectedSubject) : ROWS;
+  const classes = [...new Set(subjectRows.map(r=>r.cls))].sort();
+  const btn = document.getElementById('generateBtn'); btn.disabled = true;
+  const progress = document.getElementById('progressWrap');
+  const bw = document.getElementById('bwToggle').checked;
+
+  const holder = document.createElement('div');
+  holder.style.position='fixed'; holder.style.left='-9999px'; holder.style.top='0';
+  const offSheet = document.createElement('div');
+  offSheet.className = 'sheet' + (bw?' bw':'');
+  holder.appendChild(offSheet);
+  document.body.appendChild(holder);
+
+  const zip = new JSZip();
+  const { jsPDF } = window.jspdf;
+  const totalStudents = new Set(subjectRows.map(r=>r.student)).size;
+  let done = 0;
+
+  for(const cls of classes){
+    const names = [...new Set(subjectRows.filter(r=>r.cls===cls).map(r=>r.student))].sort();
+    const pdf = new jsPDF({unit:'mm', format:'a4', orientation:'portrait'});
+    for(let i=0;i<names.length;i++){
+      progress.textContent = `Class ${cls}: rendering ${i+1}/${names.length} (overall ${done+1}/${totalStudents})…`;
+      renderSheet(names[i], offSheet);
+      await new Promise(r=>setTimeout(r, 30));
+      const canvas = await html2canvas(offSheet, {scale:2, backgroundColor:'#FFFEFC'});
+      const imgData = canvas.toDataURL('image/jpeg', 0.92);
+      if(i>0) pdf.addPage();
+      pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
+      done++;
+    }
+    const blob = pdf.output('blob');
+    const safeName = String(cls).replace(/[^a-z0-9]+/gi,'_');
+    zip.file(`${safeName}.pdf`, blob);
+  }
+
+  progress.textContent = 'Zipping files…';
+  const zipBlob = await zip.generateAsync({type:'blob'});
+  const url = URL.createObjectURL(zipBlob);
+  const a = document.createElement('a');
+  const subjSlug = selectedSubject ? selectedSubject.toLowerCase()+'_' : '';
+  a.href = url; a.download = subjSlug+'mock_reports_by_class.zip';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  document.body.removeChild(holder);
+  progress.textContent = `Done — ${classes.length} class PDFs (${totalStudents} students total).`;
+  btn.disabled = false;
+}
+
+// Demo build: the same seeded, fictional 300-student cohort the department dashboard uses.
+function loadBakedData(){
+  const demo = buildDemoDataset(DEMO_SEED);
+  ROWS = demo.current;
+  hasGradeCol = true; hasCombinedGradeCol = true; hasSubjectCol = true;
+  populateSubjectSelect();
+  populateStudentSelect();
+}
+loadBakedData();
+</script>
+</body>
+</html>
